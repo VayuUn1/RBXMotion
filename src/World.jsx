@@ -360,6 +360,17 @@ function BodyPart({ name, data, selected, locked, onSelect }) {
   );
 
   const isSelected = selected === name;
+  const bodyRaycast = useMemo(() => {
+  return function (raycaster, intersects) {
+    if (selected === name) return;
+
+    THREE.Mesh.prototype.raycast.call(
+      this,
+      raycaster,
+      intersects
+    );
+  };
+}, [selected, name]);
 
   return (
     <mesh
@@ -370,7 +381,7 @@ function BodyPart({ name, data, selected, locked, onSelect }) {
       castShadow
       receiveShadow
       userData={{ interactionType: 'body' }}
-      raycast={isSelected ? () => null : undefined}
+      raycast={bodyRaycast}
       onClick={(e) => {
         e.stopPropagation();
 

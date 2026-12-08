@@ -818,6 +818,7 @@ export default function World() {
       />
 
       <Canvas
+        onPointerMissed={() => setSelected(null)}
         camera={{
           position: [0, 8, 14],
           fov: 65,
@@ -844,7 +845,7 @@ export default function World() {
           shadow-bias={-0.0001}
         />
 
-        <Platform />
+        <Platform onEmptyClick={() => setSelected(null)} />
 
         <R6Character
           selected={selected}

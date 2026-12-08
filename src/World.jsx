@@ -132,7 +132,7 @@ function Platform() {
 
   for (let x = -count; x <= count; x++) {
     for (let z = -count; z <= count; z++) {
-      studs.push([x * spacing, 0.001, z * spacing]);
+      studs.push([x * spacing, -0.097, z * spacing]);
     }
   }
 
@@ -167,8 +167,8 @@ function StudInstances({ positions }) {
 
     positions.forEach((position, index) => {
       dummy.position.set(...position);
-      dummy.rotation.x = -Math.PI / 2;
-      dummy.updateMatrix();
+dummy.rotation.set(0, 0, 0);
+dummy.updateMatrix();
 
       meshRef.current.setMatrixAt(index, dummy.matrix);
     });

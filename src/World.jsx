@@ -168,7 +168,7 @@ function StudInstances({ positions }) {
     <instancedMesh
       ref={meshRef}
       args={[undefined, undefined, positions.length]}
-      raycast={() => null}:
+      raycast={() => null}
     >
       <cylinderGeometry args={[0.65, 0.65, 0.006, 20]} />
       <meshStandardMaterial color="#e8e8e8" roughness={1} />

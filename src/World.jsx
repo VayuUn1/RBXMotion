@@ -118,7 +118,7 @@ function CameraController({ joystick, look, locked }) {
 // FLOOR
 // ======================================
 
-function Platform() {
+function Platform({ onEmptyClick }) {
   const studs = [];
 
   for (let x = -37; x <= 37; x++) {
@@ -133,6 +133,10 @@ function Platform() {
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, -0.1, 0]}
         receiveShadow
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          onEmptyClick();
+        }}
       >
         <planeGeometry args={[300, 300]} />
         <meshStandardMaterial color="#ffffff" roughness={1} />
@@ -164,6 +168,7 @@ function StudInstances({ positions }) {
     <instancedMesh
       ref={meshRef}
       args={[undefined, undefined, positions.length]}
+      raycast={() => null}:
     >
       <cylinderGeometry args={[0.65, 0.65, 0.006, 20]} />
       <meshStandardMaterial color="#e8e8e8" roughness={1} />
@@ -273,7 +278,8 @@ function BodyPart({
 
   return (
     <mesh
-      position={data.position}
+  position={data.position}
+  raycast={selected === name ? () => null : undefined}
       rotation={data.rotation}
       scale={data.scale}
       geometry={geometry}
@@ -312,6 +318,7 @@ function HeadFace() {
 
   return (
     <mesh position={[0, 0, 0.606]}>
+      raycast={() => null}
       <planeGeometry args={[0.95, 0.58]} />
       <meshBasicMaterial
         map={smileTexture}

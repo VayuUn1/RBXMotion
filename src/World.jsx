@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 // ======================================
 // CAMERA CONTROLS
@@ -15,22 +16,14 @@ function CameraController({ joystick, look }) {
   const rightMouse = useRef(false);
 
   useEffect(() => {
-    const down = (e) => {
-      keys.current[e.code] = true;
-    };
-
-    const up = (e) => {
-      keys.current[e.code] = false;
-    };
-
+    const down = (e) => keys.current[e.code] = true;
+    const up = (e) => keys.current[e.code] = false;
     const mouseDown = (e) => {
       if (e.button === 2) rightMouse.current = true;
     };
-
     const mouseUp = (e) => {
       if (e.button === 2) rightMouse.current = false;
     };
-
     const contextMenu = (e) => e.preventDefault();
 
     window.addEventListener('keydown', down);
@@ -49,24 +42,15 @@ function CameraController({ joystick, look }) {
   }, []);
 
   useEffect(() => {
-    const canvas = gl.domElement;
-
     const mouseMove = (e) => {
       if (!rightMouse.current) return;
 
       yaw.current -= e.movementX * 0.003;
       pitch.current -= e.movementY * 0.003;
-
-      pitch.current = THREE.MathUtils.clamp(
-        pitch.current,
-        -Math.PI / 2 + 0.01,
-        Math.PI / 2 - 0.01
-      );
     };
 
-    canvas.addEventListener('mousemove', mouseMove);
-
-    return () => canvas.removeEventListener('mousemove', mouseMove);
+    gl.domElement.addEventListener('mousemove', mouseMove);
+    return () => gl.domElement.removeEventListener('mousemove', mouseMove);
   }, [gl]);
 
   useFrame((_, delta) => {
@@ -99,15 +83,10 @@ function CameraController({ joystick, look }) {
 
     const movement = new THREE.Vector3();
 
-    const w = keys.current['KeyW'] && rightMouse.current;
-    const s = keys.current['KeyS'] && rightMouse.current;
-    const a = keys.current['KeyA'] && rightMouse.current;
-    const d = keys.current['KeyD'] && rightMouse.current;
-
-    if (w) movement.add(forward);
-    if (s) movement.sub(forward);
-    if (a) movement.sub(right);
-    if (d) movement.add(right);
+    if (keys.current['KeyW'] && rightMouse.current) movement.add(forward);
+    if (keys.current['KeyS'] && rightMouse.current) movement.sub(forward);
+    if (keys.current['KeyA'] && rightMouse.current) movement.sub(right);
+    if (keys.current['KeyD'] && rightMouse.current) movement.add(right);
 
     if (joystick.current.y < -0.1) {
       movement.add(forward.clone().multiplyScalar(-joystick.current.y));
@@ -128,18 +107,15 @@ function CameraController({ joystick, look }) {
 }
 
 // ======================================
-// STUDDED FLOOR
+// FLOOR
 // ======================================
 
 function Platform() {
   const studs = [];
 
-  const spacing = 4;
-  const count = 37;
-
-  for (let x = -count; x <= count; x++) {
-    for (let z = -count; z <= count; z++) {
-      studs.push([x * spacing, -0.097, z * spacing]);
+  for (let x = -37; x <= 37; x++) {
+    for (let z = -37; z <= 37; z++) {
+      studs.push([x * 4, -0.097, z * 4]);
     }
   }
 
@@ -169,9 +145,7 @@ function StudInstances({ positions }) {
 
     positions.forEach((position, index) => {
       dummy.position.set(...position);
-      dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
-
       meshRef.current.setMatrixAt(index, dummy.matrix);
     });
 
@@ -190,7 +164,7 @@ function StudInstances({ positions }) {
 }
 
 // ======================================
-// ROBLOX SMILE FACE
+// BIGGER SMILE
 // ======================================
 
 function useSmileTexture() {
@@ -203,24 +177,23 @@ function useSmileTexture() {
 
     ctx.fillStyle = '#202020';
 
-    // Left eye
+    // Bigger eyes
     ctx.beginPath();
-    ctx.arc(82, 43, 9, 0, Math.PI * 2);
+    ctx.arc(76, 40, 12, 0, Math.PI * 2);
     ctx.fill();
 
-    // Right eye
     ctx.beginPath();
-    ctx.arc(174, 43, 9, 0, Math.PI * 2);
+    ctx.arc(180, 40, 12, 0, Math.PI * 2);
     ctx.fill();
 
-    // Smile
+    // Bigger smile
     ctx.strokeStyle = '#202020';
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 11;
     ctx.lineCap = 'round';
 
     ctx.beginPath();
-    ctx.moveTo(91, 70);
-    ctx.quadraticCurveTo(128, 111, 165, 70);
+    ctx.moveTo(65, 68);
+    ctx.quadraticCurveTo(128, 130, 191, 68);
     ctx.stroke();
 
     const texture = new THREE.CanvasTexture(canvas);
@@ -231,41 +204,52 @@ function useSmileTexture() {
 }
 
 // ======================================
-// CLICKABLE R6 BODY PART
+// ROUNDED CLICKABLE BODY PARTS
 // ======================================
 
 function BodyPart({
   name,
   position,
   size,
+  radius,
   selected,
   onSelect,
   children
 }) {
+  const geometry = useMemo(
+    () => new RoundedBoxGeometry(size[0], size[1], size[2], 4, radius),
+    [size, radius]
+  );
+
+  const outlineGeometry = useMemo(
+    () => new THREE.EdgesGeometry(geometry),
+    [geometry]
+  );
+
   const isSelected = selected === name;
 
   return (
     <mesh
       position={position}
+      geometry={geometry}
       castShadow
       receiveShadow
-      onClick={(e) => {
+      onPointerDown={(e) => {
         e.stopPropagation();
         onSelect(name);
       }}
     >
-      <boxGeometry args={size} />
-
       <meshStandardMaterial
         color="#999999"
         roughness={0.85}
       />
 
       {isSelected && (
-        <lineSegments scale={[1.015, 1.015, 1.015]}>
-          <edgesGeometry
-            args={[new THREE.BoxGeometry(...size)]}
-          />
+        <lineSegments
+          geometry={outlineGeometry}
+          scale={[1.015, 1.015, 1.015]}
+          renderOrder={10}
+        >
           <lineBasicMaterial
             color="#55ccff"
             linewidth={2}
@@ -280,7 +264,7 @@ function BodyPart({
 }
 
 // ======================================
-// R6 ROBLOX CHARACTER
+// R6 CHARACTER
 // ======================================
 
 function R6Character() {
@@ -294,6 +278,7 @@ function R6Character() {
         name="Left Leg"
         position={[-0.5, 0.9, 0]}
         size={[1, 2, 1]}
+        radius={0.07}
         selected={selected}
         onSelect={setSelected}
       />
@@ -303,6 +288,7 @@ function R6Character() {
         name="Right Leg"
         position={[0.5, 0.9, 0]}
         size={[1, 2, 1]}
+        radius={0.07}
         selected={selected}
         onSelect={setSelected}
       />
@@ -312,6 +298,7 @@ function R6Character() {
         name="Torso"
         position={[0, 2.9, 0]}
         size={[2, 2, 1]}
+        radius={0.09}
         selected={selected}
         onSelect={setSelected}
       />
@@ -321,6 +308,7 @@ function R6Character() {
         name="Left Arm"
         position={[-1.5, 2.9, 0]}
         size={[1, 2, 1]}
+        radius={0.07}
         selected={selected}
         onSelect={setSelected}
       />
@@ -330,6 +318,7 @@ function R6Character() {
         name="Right Arm"
         position={[1.5, 2.9, 0]}
         size={[1, 2, 1]}
+        radius={0.07}
         selected={selected}
         onSelect={setSelected}
       />
@@ -339,12 +328,12 @@ function R6Character() {
         name="Head"
         position={[0, 4.5, 0]}
         size={[1.2, 1.2, 1.2]}
+        radius={0.22}
         selected={selected}
         onSelect={setSelected}
       >
-        {/* SMILE FACE ON FRONT */}
         <mesh position={[0, 0, 0.606]}>
-          <planeGeometry args={[0.8, 0.4]} />
+          <planeGeometry args={[0.95, 0.58]} />
           <meshBasicMaterial
             map={smileTexture}
             transparent
@@ -385,10 +374,7 @@ export default function World() {
     const x = dx * scale;
     const y = dy * scale;
 
-    joystick.current = {
-      x: x / max,
-      y: y / max
-    };
+    joystick.current = { x: x / max, y: y / max };
 
     const stick = stickRef.current.querySelector('.joystick-stick');
 
@@ -417,29 +403,26 @@ export default function World() {
 
     const stick = stickRef.current?.querySelector('.joystick-stick');
 
-    if (stick) {
-      stick.style.transform = 'translate(0px, 0px)';
-    }
+    if (stick) stick.style.transform = 'translate(0px, 0px)';
   };
 
+  // Mobile camera: listen on the world wrapper,
+  // without placing an overlay over the 3D character.
   const startLook = (e) => {
     if (e.pointerType === 'mouse') return;
+    if (e.target.closest('.joystick-zone')) return;
+    if (e.target.tagName !== 'CANVAS') return;
 
-    e.preventDefault();
     lookPointer.current = e.pointerId;
 
     previousLook.current = {
       x: e.clientX,
       y: e.clientY
     };
-
-    e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const moveLook = (e) => {
     if (lookPointer.current !== e.pointerId) return;
-
-    e.preventDefault();
 
     look.current.x += e.clientX - previousLook.current.x;
     look.current.y += e.clientY - previousLook.current.y;
@@ -457,7 +440,13 @@ export default function World() {
   };
 
   return (
-    <div className="world">
+    <div
+      className="world"
+      onPointerDownCapture={startLook}
+      onPointerMoveCapture={moveLook}
+      onPointerUpCapture={stopLook}
+      onPointerCancelCapture={stopLook}
+    >
       <Canvas
         camera={{
           position: [0, 8, 14],
@@ -495,28 +484,18 @@ export default function World() {
         />
       </Canvas>
 
-      {/* MOBILE JOYSTICK */}
       <div
         className="joystick-zone"
+        ref={stickRef}
         onPointerDown={startJoystick}
         onPointerMove={moveJoystick}
         onPointerUp={stopJoystick}
         onPointerCancel={stopJoystick}
-        ref={stickRef}
       >
         <div className="joystick-base">
           <div className="joystick-stick" />
         </div>
       </div>
-
-      {/* MOBILE CAMERA */}
-      <div
-        className="camera-zone"
-        onPointerDown={startLook}
-        onPointerMove={moveLook}
-        onPointerUp={stopLook}
-        onPointerCancel={stopLook}
-      />
     </div>
   );
-    }
+}

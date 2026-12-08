@@ -326,7 +326,6 @@ function HeadFace() {
 // ======================================
 // TRANSFORM GIZMO
 // ======================================
-
 function TransformGizmo({
   mode,
   selected,
@@ -336,93 +335,6 @@ function TransformGizmo({
 }) {
   const drag = useRef(null);
 
-  const startDrag = (e, axis) => {
-    e.stopPropagation();
-
-    if (!selected || locked.current) return;
-
-    locked.current = true;
-
-    drag.current = {
-      axis,
-      startX: e.clientX,
-      startY: e.clientY,
-      initialPosition: [...parts[selected].position],
-      initialRotation: [...(parts[selected].rotation || [0, 0, 0])],
-      initialScale: [...(parts[selected].scale || [1, 1, 1])]
-    };
-
-    e.target.setPointerCapture(e.pointerId);
-  };
-
-  const moveDrag = (e) => {
-    if (!drag.current) return;
-
-    e.stopPropagation();
-
-    const dx = e.clientX - drag.current.startX;
-    const dy = e.clientY - drag.current.startY;
-
-    const { axis, initialPosition, initialRotation, initialScale } = drag.current;
-
-    const axisIndex = axis === 'X' ? 0 : axis === 'Y' ? 1 : 2;
-
-    if (mode === 'move') {
-      const next = [...initialPosition];
-
-      const amount = axis === 'Y' ? -dy * 0.012 : dx * 0.012;
-      next[axisIndex] += amount;
-
-      updatePart(selected, { position: next });
-    }
-
-    if (mode === 'rotate') {
-      const next = [...initialRotation];
-
-      next[axisIndex] += (dx - dy) * 0.01;
-
-      updatePart(selected, { rotation: next });
-    }
-
-    if (mode === 'scale') {
-      const next = [...initialScale];
-
-      const amount = 1 + (dx - dy) * 0.005;
-      next[axisIndex] = Math.max(0.1, initialScale[axisIndex] * amount);
-
-      updatePart(selected, { scale: next });
-    }
-  };
-
-  const endDrag = (e) => {
-    if (!drag.current) return;
-
-    e.stopPropagation();
-    drag.current = null;
-    locked.current = false;
-  };
-
-  useEffect(() => {
-    const release = () => {
-      if (!drag.current) return;
-
-      drag.current = null;
-      locked.current = false;
-    };
-
-    window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', release);
-
-    return () => {
-      window.removeEventListener('pointerup', release);
-      window.removeEventListener('pointercancel', release);
-    };
-  }, [locked]);
-
-  if (!selected || !parts[selected]) return null;
-
-  const center = parts[selected].position;
-
   const colors = {
     X: '#ff4545',
     Y: '#42e66b',
@@ -430,23 +342,132 @@ function TransformGizmo({
   };
 
   const axes = [
-    { name: 'X', rotation: [0, 0, -Math.PI / 2], position: [0.85, 0, 0] },
-    { name: 'Y', rotation: [0, 0, 0], position: [0, 0.85, 0] },
-    { name: 'Z', rotation: [Math.PI / 2, 0, 0], position: [0, 0, 0.85] }
+    {
+      name: 'X',
+      position: [0.85, 0, 0],
+      rotation: [0, 0, -Math.PI / 2]
+    },
+    {
+      name: 'Y',
+      position: [0, 0.85, 0],
+      rotation: [0, 0, 0]
+    },
+    {
+      name: 'Z',
+      position: [0, 0, 0.85],
+      rotation: [Math.PI / 2, 0, 0]
+    }
   ];
+
+  const startDrag = (e, axis) => {
+    e.stopPropagation();
+    e.nativeEvent.preventDefault();
+
+    if (!selected || locked.current || drag.current) return;
+
+    locked.current = true;
+
+    const pointerId = e.pointerId;
+    const axisIndex = axis === 'X' ? 0 : axis === 'Y' ? 1 : 2;
+
+    const initial = parts[selected];
+
+    drag.current = {
+      pointerId,
+      axis,
+      axisIndex,
+      startX: e.clientX,
+      startY: e.clientY,
+      position: [...initial.position],
+      rotation: [...initial.rotation],
+      scale: [...initial.scale]
+    };
+
+    const move = (event) => {
+      if (!drag.current) return;
+      if (event.pointerId !== pointerId) return;
+
+      event.preventDefault();
+
+      const current = drag.current;
+
+      const dx = event.clientX - current.startX;
+      const dy = event.clientY - current.startY;
+
+      if (mode === 'move') {
+        const next = [...current.position];
+
+        const amount = axis === 'Y'
+          ? -dy * 0.015
+          : dx * 0.015;
+
+        next[axisIndex] += amount;
+
+        updatePart(selected, { position: next });
+      }
+
+      if (mode === 'rotate') {
+        const next = [...current.rotation];
+
+        next[axisIndex] += (dx - dy) * 0.01;
+
+        updatePart(selected, { rotation: next });
+      }
+
+      if (mode === 'scale') {
+        const next = [...current.scale];
+
+        const amount = 1 + (dx - dy) * 0.005;
+
+        next[axisIndex] = Math.max(
+          0.1,
+          current.scale[axisIndex] * amount
+        );
+
+        updatePart(selected, { scale: next });
+      }
+    };
+
+    const release = (event) => {
+      if (event.pointerId !== pointerId) return;
+
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+
+      drag.current = null;
+      locked.current = false;
+    };
+
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+  };
+
+  useEffect(() => {
+    return () => {
+      drag.current = null;
+      locked.current = false;
+    };
+  }, [locked]);
+
+  if (!selected || !parts[selected]) return null;
+
+  const center = parts[selected].position;
 
   return (
     <group position={center}>
+
+      {/* MOVE TOOL */}
       {mode === 'move' && axes.map((axis) => (
         <group key={axis.name}>
+
           <mesh
             position={axis.position}
             rotation={axis.rotation}
             onPointerDown={(e) => startDrag(e, axis.name)}
-            onPointerMove={moveDrag}
-            onPointerUp={endDrag}
           >
-            <cylinderGeometry args={[0.055, 0.055, 1.25, 10]} />
+            <cylinderGeometry args={[0.065, 0.065, 1.25, 12]} />
             <meshBasicMaterial
               color={colors[axis.name]}
               depthTest={false}
@@ -461,31 +482,31 @@ function TransformGizmo({
             ]}
             rotation={axis.rotation}
             onPointerDown={(e) => startDrag(e, axis.name)}
-            onPointerMove={moveDrag}
-            onPointerUp={endDrag}
           >
-            <coneGeometry args={[0.13, 0.28, 12]} />
+            <coneGeometry args={[0.16, 0.32, 12]} />
             <meshBasicMaterial
               color={colors[axis.name]}
               depthTest={false}
             />
           </mesh>
+
         </group>
       ))}
 
+      {/* ROTATE TOOL */}
       {mode === 'rotate' && axes.map((axis) => (
         <mesh
           key={axis.name}
-          rotation={axis.name === 'X'
-            ? [0, Math.PI / 2, 0]
-            : axis.name === 'Y'
-              ? [Math.PI / 2, 0, 0]
-              : [0, 0, 0]}
+          rotation={
+            axis.name === 'X'
+              ? [0, Math.PI / 2, 0]
+              : axis.name === 'Y'
+                ? [Math.PI / 2, 0, 0]
+                : [0, 0, 0]
+          }
           onPointerDown={(e) => startDrag(e, axis.name)}
-          onPointerMove={moveDrag}
-          onPointerUp={endDrag}
         >
-          <torusGeometry args={[1.05, 0.035, 8, 64]} />
+          <torusGeometry args={[1.05, 0.055, 10, 64]} />
           <meshBasicMaterial
             color={colors[axis.name]}
             depthTest={false}
@@ -493,15 +514,15 @@ function TransformGizmo({
         </mesh>
       ))}
 
+      {/* SCALE TOOL */}
       {mode === 'scale' && axes.map((axis) => (
         <group key={axis.name}>
+
           <mesh
             position={axis.position}
             onPointerDown={(e) => startDrag(e, axis.name)}
-            onPointerMove={moveDrag}
-            onPointerUp={endDrag}
           >
-            <sphereGeometry args={[0.15, 16, 16]} />
+            <sphereGeometry args={[0.17, 16, 16]} />
             <meshBasicMaterial
               color={colors[axis.name]}
               depthTest={false}
@@ -515,21 +536,20 @@ function TransformGizmo({
               axis.position[2] * 1.5
             ]}
             onPointerDown={(e) => startDrag(e, axis.name)}
-            onPointerMove={moveDrag}
-            onPointerUp={endDrag}
           >
-            <sphereGeometry args={[0.11, 16, 16]} />
+            <sphereGeometry args={[0.13, 16, 16]} />
             <meshBasicMaterial
               color={colors[axis.name]}
               depthTest={false}
             />
           </mesh>
+
         </group>
       ))}
+
     </group>
   );
 }
-
 // ======================================
 // TRANSFORM TOOLBAR
 // ======================================

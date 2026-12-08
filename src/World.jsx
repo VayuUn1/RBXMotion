@@ -1,6 +1,10 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+
+// ======================================
+// CAMERA CONTROLS
+// ======================================
 
 function CameraController({ joystick, look }) {
   const { camera, gl } = useThree();
@@ -123,7 +127,10 @@ function CameraController({ joystick, look }) {
   return null;
 }
 
-// FLAT ROBLOX-STYLE STUDDED FLOOR
+// ======================================
+// STUDDED FLOOR
+// ======================================
+
 function Platform() {
   const studs = [];
 
@@ -138,20 +145,15 @@ function Platform() {
 
   return (
     <group>
-      {/* Main floor */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, -0.1, 0]}
         receiveShadow
       >
         <planeGeometry args={[300, 300]} />
-        <meshStandardMaterial
-          color="#ffffff"
-          roughness={1}
-        />
+        <meshStandardMaterial color="#ffffff" roughness={1} />
       </mesh>
 
-      {/* Almost-flat stud texture */}
       <StudInstances positions={studs} />
     </group>
   );
@@ -167,8 +169,8 @@ function StudInstances({ positions }) {
 
     positions.forEach((position, index) => {
       dummy.position.set(...position);
-dummy.rotation.set(0, 0, 0);
-dummy.updateMatrix();
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
 
       meshRef.current.setMatrixAt(index, dummy.matrix);
     });
@@ -182,13 +184,182 @@ dummy.updateMatrix();
       args={[undefined, undefined, positions.length]}
     >
       <cylinderGeometry args={[0.65, 0.65, 0.006, 20]} />
-      <meshStandardMaterial
-        color="#e8e8e8"
-        roughness={1}
-      />
+      <meshStandardMaterial color="#e8e8e8" roughness={1} />
     </instancedMesh>
   );
 }
+
+// ======================================
+// ROBLOX SMILE FACE
+// ======================================
+
+function useSmileTexture() {
+  return useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 128;
+
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#202020';
+
+    // Left eye
+    ctx.beginPath();
+    ctx.arc(82, 43, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Right eye
+    ctx.beginPath();
+    ctx.arc(174, 43, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Smile
+    ctx.strokeStyle = '#202020';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+
+    ctx.beginPath();
+    ctx.moveTo(91, 70);
+    ctx.quadraticCurveTo(128, 111, 165, 70);
+    ctx.stroke();
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    return texture;
+  }, []);
+}
+
+// ======================================
+// CLICKABLE R6 BODY PART
+// ======================================
+
+function BodyPart({
+  name,
+  position,
+  size,
+  selected,
+  onSelect,
+  children
+}) {
+  const isSelected = selected === name;
+
+  return (
+    <mesh
+      position={position}
+      castShadow
+      receiveShadow
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect(name);
+      }}
+    >
+      <boxGeometry args={size} />
+
+      <meshStandardMaterial
+        color="#999999"
+        roughness={0.85}
+      />
+
+      {isSelected && (
+        <lineSegments scale={[1.015, 1.015, 1.015]}>
+          <edgesGeometry
+            args={[new THREE.BoxGeometry(...size)]}
+          />
+          <lineBasicMaterial
+            color="#55ccff"
+            linewidth={2}
+            depthTest={false}
+          />
+        </lineSegments>
+      )}
+
+      {children}
+    </mesh>
+  );
+}
+
+// ======================================
+// R6 ROBLOX CHARACTER
+// ======================================
+
+function R6Character() {
+  const [selected, setSelected] = useState(null);
+  const smileTexture = useSmileTexture();
+
+  return (
+    <group>
+      {/* LEFT LEG */}
+      <BodyPart
+        name="Left Leg"
+        position={[-0.5, 0.9, 0]}
+        size={[1, 2, 1]}
+        selected={selected}
+        onSelect={setSelected}
+      />
+
+      {/* RIGHT LEG */}
+      <BodyPart
+        name="Right Leg"
+        position={[0.5, 0.9, 0]}
+        size={[1, 2, 1]}
+        selected={selected}
+        onSelect={setSelected}
+      />
+
+      {/* TORSO */}
+      <BodyPart
+        name="Torso"
+        position={[0, 2.9, 0]}
+        size={[2, 2, 1]}
+        selected={selected}
+        onSelect={setSelected}
+      />
+
+      {/* LEFT ARM */}
+      <BodyPart
+        name="Left Arm"
+        position={[-1.5, 2.9, 0]}
+        size={[1, 2, 1]}
+        selected={selected}
+        onSelect={setSelected}
+      />
+
+      {/* RIGHT ARM */}
+      <BodyPart
+        name="Right Arm"
+        position={[1.5, 2.9, 0]}
+        size={[1, 2, 1]}
+        selected={selected}
+        onSelect={setSelected}
+      />
+
+      {/* HEAD */}
+      <BodyPart
+        name="Head"
+        position={[0, 4.5, 0]}
+        size={[1.2, 1.2, 1.2]}
+        selected={selected}
+        onSelect={setSelected}
+      >
+        {/* SMILE FACE ON FRONT */}
+        <mesh position={[0, 0, 0.606]}>
+          <planeGeometry args={[0.8, 0.4]} />
+          <meshBasicMaterial
+            map={smileTexture}
+            transparent
+            depthWrite={false}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      </BodyPart>
+    </group>
+  );
+}
+
+// ======================================
+// MAIN WORLD
+// ======================================
 
 export default function World() {
   const joystick = useRef({ x: 0, y: 0 });
@@ -299,15 +470,24 @@ export default function World() {
       >
         <color attach="background" args={['#87CEEB']} />
 
-        <ambientLight intensity={1.2} />
+        <ambientLight intensity={1.1} />
 
         <directionalLight
-          position={[30, 50, 20]}
-          intensity={1.5}
+          position={[15, 25, 10]}
+          intensity={2}
           castShadow
+          shadow-mapSize-width={2048}
+          shadow-mapSize-height={2048}
+          shadow-camera-left={-20}
+          shadow-camera-right={20}
+          shadow-camera-top={20}
+          shadow-camera-bottom={-20}
+          shadow-bias={-0.0001}
         />
 
         <Platform />
+
+        <R6Character />
 
         <CameraController
           joystick={joystick}
@@ -315,6 +495,7 @@ export default function World() {
         />
       </Canvas>
 
+      {/* MOBILE JOYSTICK */}
       <div
         className="joystick-zone"
         onPointerDown={startJoystick}
@@ -328,6 +509,7 @@ export default function World() {
         </div>
       </div>
 
+      {/* MOBILE CAMERA */}
       <div
         className="camera-zone"
         onPointerDown={startLook}
@@ -337,4 +519,4 @@ export default function World() {
       />
     </div>
   );
-}
+    }

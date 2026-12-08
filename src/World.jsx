@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 // CAMERA CONTROLS
 // ======================================
 
-function CameraController({ joystick, look }) {
+function CameraController({ joystick, look, locked }) {
   const { camera, gl } = useThree();
 
   const keys = useRef({});
@@ -46,7 +46,7 @@ function CameraController({ joystick, look }) {
 
   useEffect(() => {
     const mouseMove = (e) => {
-      if (!rightMouse.current) return;
+      if (!rightMouse.current || locked.current) return;
 
       yaw.current -= e.movementX * 0.003;
       pitch.current -= e.movementY * 0.003;
@@ -57,9 +57,11 @@ function CameraController({ joystick, look }) {
     return () => {
       gl.domElement.removeEventListener('mousemove', mouseMove);
     };
-  }, [gl]);
+  }, [gl, locked]);
 
   useFrame((_, delta) => {
+    if (locked.current) return;
+
     const speed = 12 * Math.min(delta, 0.05);
 
     yaw.current -= look.current.x * 0.004;
@@ -208,23 +210,58 @@ function useSmileTexture() {
 }
 
 // ======================================
-// CLICKABLE BODY PARTS
+// BODY PARTS
 // ======================================
+
+const initialParts = {
+  'Left Leg': {
+    position: [-0.5, 0.9, 0],
+    size: [1, 2, 1],
+    radius: 0.07
+  },
+  'Right Leg': {
+    position: [0.5, 0.9, 0],
+    size: [1, 2, 1],
+    radius: 0.07
+  },
+  'Torso': {
+    position: [0, 2.9, 0],
+    size: [2, 2, 1],
+    radius: 0.09
+  },
+  'Left Arm': {
+    position: [-1.5, 2.9, 0],
+    size: [1, 2, 1],
+    radius: 0.07
+  },
+  'Right Arm': {
+    position: [1.5, 2.9, 0],
+    size: [1, 2, 1],
+    radius: 0.07
+  },
+  'Head': {
+    position: [0, 4.5, 0],
+    size: [1.2, 1.2, 1.2],
+    radius: 0.22
+  }
+};
 
 function BodyPart({
   name,
-  position,
-  size,
-  radius,
+  data,
   selected,
-  onSelect,
-  children
+  locked,
+  onSelect
 }) {
   const geometry = useMemo(
     () => new RoundedBoxGeometry(
-      size[0], size[1], size[2], 4, radius
+      data.size[0],
+      data.size[1],
+      data.size[2],
+      4,
+      data.radius
     ),
-    [size, radius]
+    [data.size, data.radius]
   );
 
   const outlineGeometry = useMemo(
@@ -236,19 +273,18 @@ function BodyPart({
 
   return (
     <mesh
-      position={position}
+      position={data.position}
+      rotation={data.rotation}
+      scale={data.scale}
       geometry={geometry}
       castShadow
       receiveShadow
       onPointerDown={(e) => {
         e.stopPropagation();
-        onSelect(name);
+        if (!locked.current) onSelect(name);
       }}
     >
-      <meshStandardMaterial
-        color="#999999"
-        roughness={0.85}
-      />
+      <meshStandardMaterial color="#999999" roughness={0.85} />
 
       {isSelected && (
         <lineSegments
@@ -264,8 +300,284 @@ function BodyPart({
         </lineSegments>
       )}
 
-      {children}
+      {name === 'Head' && (
+        <HeadFace />
+      )}
     </mesh>
+  );
+}
+
+function HeadFace() {
+  const smileTexture = useSmileTexture();
+
+  return (
+    <mesh position={[0, 0, 0.606]}>
+      <planeGeometry args={[0.95, 0.58]} />
+      <meshBasicMaterial
+        map={smileTexture}
+        transparent
+        depthWrite={false}
+        side={THREE.DoubleSide}
+      />
+    </mesh>
+  );
+}
+
+// ======================================
+// TRANSFORM GIZMO
+// ======================================
+
+function TransformGizmo({
+  mode,
+  selected,
+  parts,
+  updatePart,
+  locked
+}) {
+  const drag = useRef(null);
+
+  const startDrag = (e, axis) => {
+    e.stopPropagation();
+
+    if (!selected || locked.current) return;
+
+    locked.current = true;
+
+    drag.current = {
+      axis,
+      startX: e.clientX,
+      startY: e.clientY,
+      initialPosition: [...parts[selected].position],
+      initialRotation: [...(parts[selected].rotation || [0, 0, 0])],
+      initialScale: [...(parts[selected].scale || [1, 1, 1])]
+    };
+
+    e.target.setPointerCapture(e.pointerId);
+  };
+
+  const moveDrag = (e) => {
+    if (!drag.current) return;
+
+    e.stopPropagation();
+
+    const dx = e.clientX - drag.current.startX;
+    const dy = e.clientY - drag.current.startY;
+
+    const { axis, initialPosition, initialRotation, initialScale } = drag.current;
+
+    const axisIndex = axis === 'X' ? 0 : axis === 'Y' ? 1 : 2;
+
+    if (mode === 'move') {
+      const next = [...initialPosition];
+
+      const amount = axis === 'Y' ? -dy * 0.012 : dx * 0.012;
+      next[axisIndex] += amount;
+
+      updatePart(selected, { position: next });
+    }
+
+    if (mode === 'rotate') {
+      const next = [...initialRotation];
+
+      next[axisIndex] += (dx - dy) * 0.01;
+
+      updatePart(selected, { rotation: next });
+    }
+
+    if (mode === 'scale') {
+      const next = [...initialScale];
+
+      const amount = 1 + (dx - dy) * 0.005;
+      next[axisIndex] = Math.max(0.1, initialScale[axisIndex] * amount);
+
+      updatePart(selected, { scale: next });
+    }
+  };
+
+  const endDrag = (e) => {
+    if (!drag.current) return;
+
+    e.stopPropagation();
+    drag.current = null;
+    locked.current = false;
+  };
+
+  useEffect(() => {
+    const release = () => {
+      if (!drag.current) return;
+
+      drag.current = null;
+      locked.current = false;
+    };
+
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+
+    return () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+    };
+  }, [locked]);
+
+  if (!selected || !parts[selected]) return null;
+
+  const center = parts[selected].position;
+
+  const colors = {
+    X: '#ff4545',
+    Y: '#42e66b',
+    Z: '#459bff'
+  };
+
+  const axes = [
+    { name: 'X', rotation: [0, 0, -Math.PI / 2], position: [0.85, 0, 0] },
+    { name: 'Y', rotation: [0, 0, 0], position: [0, 0.85, 0] },
+    { name: 'Z', rotation: [Math.PI / 2, 0, 0], position: [0, 0, 0.85] }
+  ];
+
+  return (
+    <group position={center}>
+      {mode === 'move' && axes.map((axis) => (
+        <group key={axis.name}>
+          <mesh
+            position={axis.position}
+            rotation={axis.rotation}
+            onPointerDown={(e) => startDrag(e, axis.name)}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+          >
+            <cylinderGeometry args={[0.055, 0.055, 1.25, 10]} />
+            <meshBasicMaterial
+              color={colors[axis.name]}
+              depthTest={false}
+            />
+          </mesh>
+
+          <mesh
+            position={[
+              axis.position[0] * 1.6,
+              axis.position[1] * 1.6,
+              axis.position[2] * 1.6
+            ]}
+            rotation={axis.rotation}
+            onPointerDown={(e) => startDrag(e, axis.name)}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+          >
+            <coneGeometry args={[0.13, 0.28, 12]} />
+            <meshBasicMaterial
+              color={colors[axis.name]}
+              depthTest={false}
+            />
+          </mesh>
+        </group>
+      ))}
+
+      {mode === 'rotate' && axes.map((axis) => (
+        <mesh
+          key={axis.name}
+          rotation={axis.name === 'X'
+            ? [0, Math.PI / 2, 0]
+            : axis.name === 'Y'
+              ? [Math.PI / 2, 0, 0]
+              : [0, 0, 0]}
+          onPointerDown={(e) => startDrag(e, axis.name)}
+          onPointerMove={moveDrag}
+          onPointerUp={endDrag}
+        >
+          <torusGeometry args={[1.05, 0.035, 8, 64]} />
+          <meshBasicMaterial
+            color={colors[axis.name]}
+            depthTest={false}
+          />
+        </mesh>
+      ))}
+
+      {mode === 'scale' && axes.map((axis) => (
+        <group key={axis.name}>
+          <mesh
+            position={axis.position}
+            onPointerDown={(e) => startDrag(e, axis.name)}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+          >
+            <sphereGeometry args={[0.15, 16, 16]} />
+            <meshBasicMaterial
+              color={colors[axis.name]}
+              depthTest={false}
+            />
+          </mesh>
+
+          <mesh
+            position={[
+              axis.position[0] * 1.5,
+              axis.position[1] * 1.5,
+              axis.position[2] * 1.5
+            ]}
+            onPointerDown={(e) => startDrag(e, axis.name)}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+          >
+            <sphereGeometry args={[0.11, 16, 16]} />
+            <meshBasicMaterial
+              color={colors[axis.name]}
+              depthTest={false}
+            />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+// ======================================
+// TRANSFORM TOOLBAR
+// ======================================
+
+function TransformToolbar({ selected, mode, setMode }) {
+  if (!selected) return null;
+
+  const buttonStyle = (active) => ({
+    padding: '10px 15px',
+    borderRadius: '10px',
+    border: active ? '1px solid #b9dcff' : '1px solid #777',
+    background: active ? '#dceeff' : '#555',
+    color: active ? '#273b50' : '#eee',
+    fontWeight: 700,
+    fontSize: '13px',
+    cursor: 'pointer',
+    boxShadow: active ? '0 0 12px #9bcfff55' : 'none'
+  });
+
+  return (
+    <div style={{
+      position: 'absolute',
+      top: 18,
+      left: '50%',
+      transform: 'translateX(-50%)',
+      zIndex: 20,
+      display: 'flex',
+      alignItems: 'center',
+      gap: 7,
+      padding: 9,
+      background: 'rgba(65,65,65,0.96)',
+      border: '1px solid #aaa',
+      borderRadius: 15,
+      boxShadow: '0 8px 25px #0005',
+      backdropFilter: 'blur(12px)'
+    }}>
+      {['move', 'rotate', 'scale'].map((item) => (
+        <button
+          key={item}
+          style={buttonStyle(mode === item)}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setMode(item)}
+        >
+          {item === 'move' ? '↔ Move' :
+            item === 'rotate' ? '⟳ Rotate' : '⤢ Scale'}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -273,76 +585,45 @@ function BodyPart({
 // R6 CHARACTER
 // ======================================
 
-function R6Character() {
-  const [selected, setSelected] = useState(null);
-  const smileTexture = useSmileTexture();
+function R6Character({
+  selected,
+  setSelected,
+  parts,
+  setParts,
+  mode,
+  locked
+}) {
+  const updatePart = (name, changes) => {
+    setParts((previous) => ({
+      ...previous,
+      [name]: {
+        ...previous[name],
+        ...changes
+      }
+    }));
+  };
 
   return (
-    <group>
-      <BodyPart
-        name="Left Leg"
-        position={[-0.5, 0.9, 0]}
-        size={[1, 2, 1]}
-        radius={0.07}
-        selected={selected}
-        onSelect={setSelected}
-      />
+    <>
+      {Object.entries(parts).map(([name, data]) => (
+        <BodyPart
+          key={name}
+          name={name}
+          data={data}
+          selected={selected}
+          locked={locked}
+          onSelect={setSelected}
+        />
+      ))}
 
-      <BodyPart
-        name="Right Leg"
-        position={[0.5, 0.9, 0]}
-        size={[1, 2, 1]}
-        radius={0.07}
+      <TransformGizmo
+        mode={mode}
         selected={selected}
-        onSelect={setSelected}
+        parts={parts}
+        updatePart={updatePart}
+        locked={locked}
       />
-
-      <BodyPart
-        name="Torso"
-        position={[0, 2.9, 0]}
-        size={[2, 2, 1]}
-        radius={0.09}
-        selected={selected}
-        onSelect={setSelected}
-      />
-
-      <BodyPart
-        name="Left Arm"
-        position={[-1.5, 2.9, 0]}
-        size={[1, 2, 1]}
-        radius={0.07}
-        selected={selected}
-        onSelect={setSelected}
-      />
-
-      <BodyPart
-        name="Right Arm"
-        position={[1.5, 2.9, 0]}
-        size={[1, 2, 1]}
-        radius={0.07}
-        selected={selected}
-        onSelect={setSelected}
-      />
-
-      <BodyPart
-        name="Head"
-        position={[0, 4.5, 0]}
-        size={[1.2, 1.2, 1.2]}
-        radius={0.22}
-        selected={selected}
-        onSelect={setSelected}
-      >
-        <mesh position={[0, 0, 0.606]}>
-          <planeGeometry args={[0.95, 0.58]} />
-          <meshBasicMaterial
-            map={smileTexture}
-            transparent
-            depthWrite={false}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      </BodyPart>
-    </group>
+    </>
   );
 }
 
@@ -354,6 +635,24 @@ export default function World() {
   const joystick = useRef({ x: 0, y: 0 });
   const look = useRef({ x: 0, y: 0 });
 
+  const locked = useRef(false);
+
+  const [selected, setSelected] = useState(null);
+  const [mode, setMode] = useState('move');
+  const [parts, setParts] = useState(() =>
+    Object.fromEntries(
+      Object.entries(initialParts).map(([name, data]) => [
+        name,
+        {
+          ...data,
+          position: [...data.position],
+          rotation: [0, 0, 0],
+          scale: [1, 1, 1]
+        }
+      ])
+    )
+  );
+
   const stickRef = useRef(null);
   const joystickPointer = useRef(null);
   const lookPointer = useRef(null);
@@ -363,7 +662,7 @@ export default function World() {
   const isDraggingCamera = useRef(false);
 
   const updateJoystick = (e) => {
-    if (!stickRef.current) return;
+    if (!stickRef.current || locked.current) return;
 
     const rect = stickRef.current.getBoundingClientRect();
 
@@ -390,6 +689,8 @@ export default function World() {
   };
 
   const startJoystick = (e) => {
+    if (locked.current) return;
+
     e.preventDefault();
     e.stopPropagation();
 
@@ -417,11 +718,8 @@ export default function World() {
     }
   };
 
-  // Camera only starts when the event reaches the empty viewport.
-  // BodyPart stops propagation, so touching a character part
-  // will select it without starting camera movement.
-
   const startLook = (e) => {
+    if (locked.current) return;
     if (e.pointerType === 'mouse') return;
     if (e.target.tagName !== 'CANVAS') return;
 
@@ -442,12 +740,12 @@ export default function World() {
   };
 
   const moveLook = (e) => {
+    if (locked.current) return;
     if (lookPointer.current !== e.pointerId) return;
 
     const totalX = e.clientX - lookStart.current.x;
     const totalY = e.clientY - lookStart.current.y;
 
-    // Ignore tiny movements so taps stay taps.
     if (!isDraggingCamera.current) {
       if (Math.hypot(totalX, totalY) < 8) return;
 
@@ -480,11 +778,18 @@ export default function World() {
   return (
     <div
       className="world"
+      style={{ position: 'relative' }}
       onPointerDown={startLook}
       onPointerMove={moveLook}
       onPointerUp={stopLook}
       onPointerCancel={stopLook}
     >
+      <TransformToolbar
+        selected={selected}
+        mode={mode}
+        setMode={setMode}
+      />
+
       <Canvas
         camera={{
           position: [0, 8, 14],
@@ -513,11 +818,20 @@ export default function World() {
         />
 
         <Platform />
-        <R6Character />
+
+        <R6Character
+          selected={selected}
+          setSelected={setSelected}
+          parts={parts}
+          setParts={setParts}
+          mode={mode}
+          locked={locked}
+        />
 
         <CameraController
           joystick={joystick}
           look={look}
+          locked={locked}
         />
       </Canvas>
 
@@ -535,4 +849,4 @@ export default function World() {
       </div>
     </div>
   );
-}
+      }

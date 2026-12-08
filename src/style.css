@@ -1,0 +1,132 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+}
+
+body {
+  background: #87ceeb;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.world {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #87ceeb;
+}
+
+.world canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+
+/* MOBILE JOYSTICK */
+
+.joystick-zone {
+  position: absolute;
+  bottom: 35px;
+  left: 30px;
+  width: 140px;
+  height: 140px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  touch-action: none;
+  z-index: 10;
+}
+
+.joystick-base {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: rgba(30, 40, 55, 0.25);
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(5px);
+}
+
+.joystick-stick {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  border: 2px solid rgba(255, 255, 255, 1);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+
+/* MOBILE CAMERA AREA */
+
+.camera-zone {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 65%;
+  height: 100%;
+  z-index: 5;
+  touch-action: none;
+  background: transparent;
+}
+
+/* KEEP JOYSTICK ABOVE CAMERA AREA */
+
+.joystick-zone {
+  z-index: 10;
+}
+
+/* DESKTOP */
+
+@media (hover: hover) and (pointer: fine) {
+  .joystick-zone {
+    display: none;
+  }
+
+  .camera-zone {
+    display: none;
+  }
+}
+
+/* SMALL MOBILE SCREENS */
+
+@media (max-width: 480px) {
+  .joystick-zone {
+    left: 15px;
+    bottom: 20px;
+    width: 125px;
+    height: 125px;
+  }
+
+  .joystick-base {
+    width: 110px;
+    height: 110px;
+  }
+
+  .joystick-stick {
+    width: 44px;
+    height: 44px;
+  }
+}

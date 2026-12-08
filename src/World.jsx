@@ -2,7 +2,6 @@ import React, { useRef, useEffect } from 'react';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
-// CAMERA AND MOVEMENT
 function CameraController({ joystick, look }) {
   const { camera, gl } = useThree();
 
@@ -63,9 +62,7 @@ function CameraController({ joystick, look }) {
 
     canvas.addEventListener('mousemove', mouseMove);
 
-    return () => {
-      canvas.removeEventListener('mousemove', mouseMove);
-    };
+    return () => canvas.removeEventListener('mousemove', mouseMove);
   }, [gl]);
 
   useFrame((_, delta) => {
@@ -109,15 +106,11 @@ function CameraController({ joystick, look }) {
     if (d) movement.add(right);
 
     if (joystick.current.y < -0.1) {
-      movement.add(
-        forward.clone().multiplyScalar(-joystick.current.y)
-      );
+      movement.add(forward.clone().multiplyScalar(-joystick.current.y));
     }
 
     if (joystick.current.y > 0.1) {
-      movement.sub(
-        forward.clone().multiplyScalar(joystick.current.y)
-      );
+      movement.sub(forward.clone().multiplyScalar(joystick.current.y));
     }
 
     movement.add(right.clone().multiplyScalar(joystick.current.x));
@@ -130,21 +123,22 @@ function CameraController({ joystick, look }) {
   return null;
 }
 
-// ROBLOX-STYLE STUDDED FLOOR
+// FLAT ROBLOX-STYLE STUDDED FLOOR
 function Platform() {
   const studs = [];
+
   const spacing = 4;
   const count = 37;
 
   for (let x = -count; x <= count; x++) {
     for (let z = -count; z <= count; z++) {
-      studs.push([x * spacing, 0.025, z * spacing]);
+      studs.push([x * spacing, 0.001, z * spacing]);
     }
   }
 
   return (
     <group>
-      {/* White base platform */}
+      {/* Main floor */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, -0.1, 0]}
@@ -153,17 +147,16 @@ function Platform() {
         <planeGeometry args={[300, 300]} />
         <meshStandardMaterial
           color="#ffffff"
-          roughness={0.9}
+          roughness={1}
         />
       </mesh>
 
-      {/* Raised studs */}
+      {/* Almost-flat stud texture */}
       <StudInstances positions={studs} />
     </group>
   );
 }
 
-// INSTANCED STUDS
 function StudInstances({ positions }) {
   const meshRef = useRef();
 
@@ -174,6 +167,7 @@ function StudInstances({ positions }) {
 
     positions.forEach((position, index) => {
       dummy.position.set(...position);
+      dummy.rotation.x = -Math.PI / 2;
       dummy.updateMatrix();
 
       meshRef.current.setMatrixAt(index, dummy.matrix);
@@ -186,19 +180,16 @@ function StudInstances({ positions }) {
     <instancedMesh
       ref={meshRef}
       args={[undefined, undefined, positions.length]}
-      castShadow
-      receiveShadow
     >
-      <cylinderGeometry args={[0.65, 0.65, 0.25, 16]} />
+      <cylinderGeometry args={[0.65, 0.65, 0.006, 20]} />
       <meshStandardMaterial
-        color="#e5e5e5"
-        roughness={0.8}
+        color="#e8e8e8"
+        roughness={1}
       />
     </instancedMesh>
   );
 }
 
-// MAIN WORLD
 export default function World() {
   const joystick = useRef({ x: 0, y: 0 });
   const look = useRef({ x: 0, y: 0 });
@@ -208,7 +199,6 @@ export default function World() {
   const lookPointer = useRef(null);
   const previousLook = useRef({ x: 0, y: 0 });
 
-  // JOYSTICK
   const updateJoystick = (e) => {
     if (!stickRef.current) return;
 
@@ -238,16 +228,13 @@ export default function World() {
 
   const startJoystick = (e) => {
     e.preventDefault();
-
     joystickPointer.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
-
     updateJoystick(e);
   };
 
   const moveJoystick = (e) => {
     if (joystickPointer.current !== e.pointerId) return;
-
     updateJoystick(e);
   };
 
@@ -264,12 +251,10 @@ export default function World() {
     }
   };
 
-  // MOBILE CAMERA
   const startLook = (e) => {
     if (e.pointerType === 'mouse') return;
 
     e.preventDefault();
-
     lookPointer.current = e.pointerId;
 
     previousLook.current = {
@@ -302,7 +287,6 @@ export default function World() {
 
   return (
     <div className="world">
-
       <Canvas
         camera={{
           position: [0, 8, 14],
@@ -329,10 +313,8 @@ export default function World() {
           joystick={joystick}
           look={look}
         />
-
       </Canvas>
 
-      {/* MOBILE JOYSTICK */}
       <div
         className="joystick-zone"
         onPointerDown={startJoystick}
@@ -346,7 +328,6 @@ export default function World() {
         </div>
       </div>
 
-      {/* MOBILE CAMERA CONTROL */}
       <div
         className="camera-zone"
         onPointerDown={startLook}
@@ -354,7 +335,6 @@ export default function World() {
         onPointerUp={stopLook}
         onPointerCancel={stopLook}
       />
-
     </div>
   );
-      }
+}

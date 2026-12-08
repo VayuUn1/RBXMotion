@@ -18,12 +18,15 @@ function CameraController({ joystick, look }) {
   useEffect(() => {
     const down = (e) => keys.current[e.code] = true;
     const up = (e) => keys.current[e.code] = false;
+
     const mouseDown = (e) => {
       if (e.button === 2) rightMouse.current = true;
     };
+
     const mouseUp = (e) => {
       if (e.button === 2) rightMouse.current = false;
     };
+
     const contextMenu = (e) => e.preventDefault();
 
     window.addEventListener('keydown', down);
@@ -50,7 +53,10 @@ function CameraController({ joystick, look }) {
     };
 
     gl.domElement.addEventListener('mousemove', mouseMove);
-    return () => gl.domElement.removeEventListener('mousemove', mouseMove);
+
+    return () => {
+      gl.domElement.removeEventListener('mousemove', mouseMove);
+    };
   }, [gl]);
 
   useFrame((_, delta) => {
@@ -164,7 +170,7 @@ function StudInstances({ positions }) {
 }
 
 // ======================================
-// BIGGER SMILE
+// SMILE
 // ======================================
 
 function useSmileTexture() {
@@ -177,7 +183,6 @@ function useSmileTexture() {
 
     ctx.fillStyle = '#202020';
 
-    // Bigger eyes
     ctx.beginPath();
     ctx.arc(76, 40, 12, 0, Math.PI * 2);
     ctx.fill();
@@ -186,7 +191,6 @@ function useSmileTexture() {
     ctx.arc(180, 40, 12, 0, Math.PI * 2);
     ctx.fill();
 
-    // Bigger smile
     ctx.strokeStyle = '#202020';
     ctx.lineWidth = 11;
     ctx.lineCap = 'round';
@@ -204,7 +208,7 @@ function useSmileTexture() {
 }
 
 // ======================================
-// ROUNDED CLICKABLE BODY PARTS
+// CLICKABLE BODY PARTS
 // ======================================
 
 function BodyPart({
@@ -217,7 +221,9 @@ function BodyPart({
   children
 }) {
   const geometry = useMemo(
-    () => new RoundedBoxGeometry(size[0], size[1], size[2], 4, radius),
+    () => new RoundedBoxGeometry(
+      size[0], size[1], size[2], 4, radius
+    ),
     [size, radius]
   );
 
@@ -273,7 +279,6 @@ function R6Character() {
 
   return (
     <group>
-      {/* LEFT LEG */}
       <BodyPart
         name="Left Leg"
         position={[-0.5, 0.9, 0]}
@@ -283,7 +288,6 @@ function R6Character() {
         onSelect={setSelected}
       />
 
-      {/* RIGHT LEG */}
       <BodyPart
         name="Right Leg"
         position={[0.5, 0.9, 0]}
@@ -293,7 +297,6 @@ function R6Character() {
         onSelect={setSelected}
       />
 
-      {/* TORSO */}
       <BodyPart
         name="Torso"
         position={[0, 2.9, 0]}
@@ -303,7 +306,6 @@ function R6Character() {
         onSelect={setSelected}
       />
 
-      {/* LEFT ARM */}
       <BodyPart
         name="Left Arm"
         position={[-1.5, 2.9, 0]}
@@ -313,7 +315,6 @@ function R6Character() {
         onSelect={setSelected}
       />
 
-      {/* RIGHT ARM */}
       <BodyPart
         name="Right Arm"
         position={[1.5, 2.9, 0]}
@@ -323,7 +324,6 @@ function R6Character() {
         onSelect={setSelected}
       />
 
-      {/* HEAD */}
       <BodyPart
         name="Head"
         position={[0, 4.5, 0]}
@@ -357,7 +357,10 @@ export default function World() {
   const stickRef = useRef(null);
   const joystickPointer = useRef(null);
   const lookPointer = useRef(null);
+
+  const lookStart = useRef({ x: 0, y: 0 });
   const previousLook = useRef({ x: 0, y: 0 });
+  const isDraggingCamera = useRef(false);
 
   const updateJoystick = (e) => {
     if (!stickRef.current) return;
@@ -374,7 +377,10 @@ export default function World() {
     const x = dx * scale;
     const y = dy * scale;
 
-    joystick.current = { x: x / max, y: y / max };
+    joystick.current = {
+      x: x / max,
+      y: y / max
+    };
 
     const stick = stickRef.current.querySelector('.joystick-stick');
 
@@ -385,8 +391,11 @@ export default function World() {
 
   const startJoystick = (e) => {
     e.preventDefault();
+    e.stopPropagation();
+
     joystickPointer.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
+
     updateJoystick(e);
   };
 
@@ -403,26 +412,54 @@ export default function World() {
 
     const stick = stickRef.current?.querySelector('.joystick-stick');
 
-    if (stick) stick.style.transform = 'translate(0px, 0px)';
+    if (stick) {
+      stick.style.transform = 'translate(0px, 0px)';
+    }
   };
 
-  // Mobile camera: listen on the world wrapper,
-  // without placing an overlay over the 3D character.
+  // Camera only starts when the event reaches the empty viewport.
+  // BodyPart stops propagation, so touching a character part
+  // will select it without starting camera movement.
+
   const startLook = (e) => {
     if (e.pointerType === 'mouse') return;
-    if (e.target.closest('.joystick-zone')) return;
     if (e.target.tagName !== 'CANVAS') return;
 
     lookPointer.current = e.pointerId;
+    isDraggingCamera.current = false;
+
+    lookStart.current = {
+      x: e.clientX,
+      y: e.clientY
+    };
 
     previousLook.current = {
       x: e.clientX,
       y: e.clientY
     };
+
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const moveLook = (e) => {
     if (lookPointer.current !== e.pointerId) return;
+
+    const totalX = e.clientX - lookStart.current.x;
+    const totalY = e.clientY - lookStart.current.y;
+
+    // Ignore tiny movements so taps stay taps.
+    if (!isDraggingCamera.current) {
+      if (Math.hypot(totalX, totalY) < 8) return;
+
+      isDraggingCamera.current = true;
+
+      previousLook.current = {
+        x: e.clientX,
+        y: e.clientY
+      };
+
+      return;
+    }
 
     look.current.x += e.clientX - previousLook.current.x;
     look.current.y += e.clientY - previousLook.current.y;
@@ -434,18 +471,19 @@ export default function World() {
   };
 
   const stopLook = (e) => {
-    if (lookPointer.current === e.pointerId) {
-      lookPointer.current = null;
-    }
+    if (lookPointer.current !== e.pointerId) return;
+
+    lookPointer.current = null;
+    isDraggingCamera.current = false;
   };
 
   return (
     <div
       className="world"
-      onPointerDownCapture={startLook}
-      onPointerMoveCapture={moveLook}
-      onPointerUpCapture={stopLook}
-      onPointerCancelCapture={stopLook}
+      onPointerDown={startLook}
+      onPointerMove={moveLook}
+      onPointerUp={stopLook}
+      onPointerCancel={stopLook}
     >
       <Canvas
         camera={{
@@ -475,7 +513,6 @@ export default function World() {
         />
 
         <Platform />
-
         <R6Character />
 
         <CameraController
